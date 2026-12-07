@@ -16,11 +16,13 @@
     label{display:block;font-size:14px;font-weight:600;margin:16px 0 7px}
     input{width:100%;padding:13px;border:1px solid #dce1eb;border-radius:9px;font-size:15px;outline:none}
     input:focus{border-color:#3155d9}
+    .forgot{text-align:right;margin-top:10px}
+    .forgot a{font-size:13px;color:#3155d9;text-decoration:none;font-weight:600}
     button{width:100%;padding:14px;border:0;border-radius:9px;background:#3155d9;color:white;font-size:16px;font-weight:700;margin-top:22px;cursor:pointer}
     button:disabled{opacity:.6;cursor:not-allowed}
     #message{margin-top:18px;padding:12px;border-radius:8px;font-size:14px;display:none;line-height:1.5}
     .links{text-align:center;margin-top:22px;font-size:14px;color:#666}
-    a{color:#3155d9;text-decoration:none;font-weight:600}
+    .links a{color:#3155d9;text-decoration:none;font-weight:600}
   </style>
 </head>
 <body>
@@ -38,6 +40,10 @@
       <label for="password">Password</label>
       <input id="password" type="password" placeholder="Enter your password" required autocomplete="current-password">
 
+      <div class="forgot">
+        <a href="#" id="forgotPassword">Forgot Password?</a>
+      </div>
+
       <button id="loginBtn" type="submit">Login</button>
     </form>
 
@@ -53,14 +59,19 @@
 
   <script type="module">
     import { auth, CREVO_API_URL } from "./firebase-config.js";
+
     import {
       signInWithEmailAndPassword,
-      signOut
+      signOut,
+      sendPasswordResetEmail
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
     const form = document.getElementById("loginForm");
     const button = document.getElementById("loginBtn");
     const message = document.getElementById("message");
+    const emailInput = document.getElementById("email");
+    const passwordInput = document.getElementById("password");
+    const forgotPassword = document.getElementById("forgotPassword");
 
     function showMessage(text, success = false) {
       message.style.display = "block";
@@ -68,6 +79,45 @@
       message.style.color = success ? "#176b36" : "#a52222";
       message.textContent = text;
     }
+
+    forgotPassword.addEventListener("click", async (event) => {
+      event.preventDefault();
+
+      const email = emailInput.value.trim();
+
+      if (!email) {
+        showMessage("Please enter your registered email address first.");
+        emailInput.focus();
+        return;
+      }
+
+      forgotPassword.style.pointerEvents = "none";
+      forgotPassword.textContent = "Sending...";
+
+      try {
+        await sendPasswordResetEmail(auth, email);
+
+        showMessage(
+          "If an account exists for this email, a password reset link has been sent. Check your Inbox, Spam and All Mail folders.",
+          true
+        );
+      } catch (error) {
+        let text = "Unable to send reset email. Please try again.";
+
+        if (error.code === "auth/invalid-email") {
+          text = "Please enter a valid email address.";
+        } else if (error.code === "auth/too-many-requests") {
+          text = "Too many attempts. Please try again later.";
+        } else if (error.code === "auth/network-request-failed") {
+          text = "Network error. Check your internet connection.";
+        }
+
+        showMessage(text);
+      } finally {
+        forgotPassword.style.pointerEvents = "auto";
+        forgotPassword.textContent = "Forgot Password?";
+      }
+    });
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -77,8 +127,8 @@
       message.style.display = "none";
 
       try {
-        const email = document.getElementById("email").value.trim();
-        const password = document.getElementById("password").value;
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
 
         const credential = await signInWithEmailAndPassword(
           auth,
@@ -90,7 +140,10 @@
         const token = await user.getIdToken(true);
 
         if (user.email?.toLowerCase() === "crevoconnect@gmail.com") {
-          showMessage("Admin login successful. Your Admin Panel is the next step.", true);
+          showMessage(
+            "Admin login successful. Admin Panel setup is the next step.",
+            true
+          );
           return;
         }
 
@@ -114,21 +167,33 @@
         const profile = result.profile || result;
 
         if (profile.status === "pending") {
-          showMessage("Your registration is pending Admin approval. You will be able to use your account after approval.", true);
+          showMessage(
+            "Your registration is pending Admin approval. You can use your account after approval.",
+            true
+          );
         } else if (profile.status === "rejected") {
           showMessage("Your registration was not approved. Please contact CREVO support.");
-        } else if (profile.status === "approved" || profile.status === "active") {
+        } else if (
+          profile.status === "approved" ||
+          profile.status === "active"
+        ) {
           showMessage("Login successful. Your account is approved.", true);
         } else {
-          showMessage("Login successful. Your account status is: " + (profile.status || "unknown"), true);
+          showMessage(
+            "Login successful. Account status: " +
+            (profile.status || "unknown"),
+            true
+          );
         }
 
       } catch (error) {
         let text = "Login failed. Please check your details and try again.";
 
-        if (error.code === "auth/invalid-credential" ||
-            error.code === "auth/wrong-password" ||
-            error.code === "auth/user-not-found") {
+        if (
+          error.code === "auth/invalid-credential" ||
+          error.code === "auth/wrong-password" ||
+          error.code === "auth/user-not-found"
+        ) {
           text = "Incorrect email or password.";
         } else if (error.code === "auth/too-many-requests") {
           text = "Too many attempts. Please try again later.";
