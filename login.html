@@ -20,7 +20,7 @@
     .forgot a{font-size:13px;color:#3155d9;text-decoration:none;font-weight:600}
     button{width:100%;padding:14px;border:0;border-radius:9px;background:#3155d9;color:white;font-size:16px;font-weight:700;margin-top:22px;cursor:pointer}
     button:disabled{opacity:.6;cursor:not-allowed}
-    #message{margin-top:18px;padding:12px;border-radius:8px;font-size:14px;display:none;line-height:1.5}
+    #message{margin-top:18px;padding:12px;border-radius:8px;font-size:14px;display:none;line-height:1.5;overflow-wrap:anywhere}
     .links{text-align:center;margin-top:22px;font-size:14px;color:#666}
     .links a{color:#3155d9;text-decoration:none;font-weight:600}
   </style>
@@ -80,6 +80,13 @@
       message.textContent = text;
     }
 
+    function firebaseError(error) {
+      const code = error?.code || "unknown";
+      const detail = error?.message || "No additional error details.";
+
+      return "Firebase Error: " + code + "\n" + detail;
+    }
+
     forgotPassword.addEventListener("click", async (event) => {
       event.preventDefault();
 
@@ -98,21 +105,12 @@
         await sendPasswordResetEmail(auth, email);
 
         showMessage(
-          "If an account exists for this email, a password reset link has been sent. Check your Inbox, Spam and All Mail folders.",
+          "Password reset request completed. Check Inbox, Spam and All Mail. If you still do not receive the email, check Firebase settings.",
           true
         );
+
       } catch (error) {
-        let text = "Unable to send reset email. Please try again.";
-
-        if (error.code === "auth/invalid-email") {
-          text = "Please enter a valid email address.";
-        } else if (error.code === "auth/too-many-requests") {
-          text = "Too many attempts. Please try again later.";
-        } else if (error.code === "auth/network-request-failed") {
-          text = "Network error. Check your internet connection.";
-        }
-
-        showMessage(text);
+        showMessage(firebaseError(error));
       } finally {
         forgotPassword.style.pointerEvents = "auto";
         forgotPassword.textContent = "Forgot Password?";
@@ -140,10 +138,7 @@
         const token = await user.getIdToken(true);
 
         if (user.email?.toLowerCase() === "crevoconnect@gmail.com") {
-          showMessage(
-            "Admin login successful. Admin Panel setup is the next step.",
-            true
-          );
+          showMessage("Admin login successful. Admin Panel setup is the next step.", true);
           return;
         }
 
@@ -160,17 +155,14 @@
         }
 
         if (!response.ok) {
-          throw new Error("Unable to load your profile. Please try again.");
+          throw new Error("Unable to load your profile. HTTP " + response.status);
         }
 
         const result = await response.json();
         const profile = result.profile || result;
 
         if (profile.status === "pending") {
-          showMessage(
-            "Your registration is pending Admin approval. You can use your account after approval.",
-            true
-          );
+          showMessage("Your registration is pending Admin approval.", true);
         } else if (profile.status === "rejected") {
           showMessage("Your registration was not approved. Please contact CREVO support.");
         } else if (
@@ -179,31 +171,15 @@
         ) {
           showMessage("Login successful. Your account is approved.", true);
         } else {
-          showMessage(
-            "Login successful. Account status: " +
-            (profile.status || "unknown"),
-            true
-          );
+          showMessage("Login successful. Account status: " + (profile.status || "unknown"), true);
         }
 
       } catch (error) {
-        let text = "Login failed. Please check your details and try again.";
-
-        if (
-          error.code === "auth/invalid-credential" ||
-          error.code === "auth/wrong-password" ||
-          error.code === "auth/user-not-found"
-        ) {
-          text = "Incorrect email or password.";
-        } else if (error.code === "auth/too-many-requests") {
-          text = "Too many attempts. Please try again later.";
-        } else if (error.code === "auth/network-request-failed") {
-          text = "Network error. Please check your internet connection.";
-        } else if (error.message) {
-          text = error.message;
+        if (error.code) {
+          showMessage(firebaseError(error));
+        } else {
+          showMessage(error.message || "Login failed. Please try again.");
         }
-
-        showMessage(text);
       } finally {
         button.disabled = false;
         button.textContent = "Login";
