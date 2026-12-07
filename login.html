@@ -1,0 +1,149 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login | CREVO</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Arial,sans-serif;background:#f5f7fb;color:#172033;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+    .card{width:100%;max-width:420px;background:#fff;padding:32px;border-radius:18px;box-shadow:0 10px 35px #17203312}
+    .logo{text-align:center;font-size:34px;font-weight:800;color:#3155d9;letter-spacing:2px}
+    .tag{text-align:center;color:#777;font-size:12px;letter-spacing:1px;margin:6px 0 28px}
+    h2{text-align:center;margin:0 0 8px}
+    .sub{text-align:center;color:#777;font-size:14px;margin-bottom:25px}
+    label{display:block;font-size:14px;font-weight:600;margin:16px 0 7px}
+    input{width:100%;padding:13px;border:1px solid #dce1eb;border-radius:9px;font-size:15px;outline:none}
+    input:focus{border-color:#3155d9}
+    button{width:100%;padding:14px;border:0;border-radius:9px;background:#3155d9;color:white;font-size:16px;font-weight:700;margin-top:22px;cursor:pointer}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    #message{margin-top:18px;padding:12px;border-radius:8px;font-size:14px;display:none;line-height:1.5}
+    .links{text-align:center;margin-top:22px;font-size:14px;color:#666}
+    a{color:#3155d9;text-decoration:none;font-weight:600}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo">CREVO</div>
+    <div class="tag">CONNECT. COLLABORATE. GROW.</div>
+
+    <h2>Welcome Back</h2>
+    <p class="sub">Login to your CREVO account</p>
+
+    <form id="loginForm">
+      <label for="email">Email Address</label>
+      <input id="email" type="email" placeholder="Enter your email" required autocomplete="email">
+
+      <label for="password">Password</label>
+      <input id="password" type="password" placeholder="Enter your password" required autocomplete="current-password">
+
+      <button id="loginBtn" type="submit">Login</button>
+    </form>
+
+    <div id="message" role="status"></div>
+
+    <div class="links">
+      Don't have an account?
+      <a href="register.html">Register</a>
+      <br><br>
+      <a href="index.html">Back to Home</a>
+    </div>
+  </main>
+
+  <script type="module">
+    import { auth, CREVO_API_URL } from "./firebase-config.js";
+    import {
+      signInWithEmailAndPassword,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+
+    const form = document.getElementById("loginForm");
+    const button = document.getElementById("loginBtn");
+    const message = document.getElementById("message");
+
+    function showMessage(text, success = false) {
+      message.style.display = "block";
+      message.style.background = success ? "#e8f8ee" : "#fff0f0";
+      message.style.color = success ? "#176b36" : "#a52222";
+      message.textContent = text;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      button.disabled = true;
+      button.textContent = "Please wait...";
+      message.style.display = "none";
+
+      try {
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value;
+
+        const credential = await signInWithEmailAndPassword(
+          auth,
+          email,
+          password
+        );
+
+        const user = credential.user;
+        const token = await user.getIdToken(true);
+
+        if (user.email?.toLowerCase() === "crevoconnect@gmail.com") {
+          showMessage("Admin login successful. Your Admin Panel is the next step.", true);
+          return;
+        }
+
+        const response = await fetch(`${CREVO_API_URL}/api/profile`, {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        });
+
+        if (response.status === 404) {
+          await signOut(auth);
+          throw new Error("Your profile was not found. Please contact CREVO support.");
+        }
+
+        if (!response.ok) {
+          throw new Error("Unable to load your profile. Please try again.");
+        }
+
+        const result = await response.json();
+        const profile = result.profile || result;
+
+        if (profile.status === "pending") {
+          showMessage("Your registration is pending Admin approval. You will be able to use your account after approval.", true);
+        } else if (profile.status === "rejected") {
+          showMessage("Your registration was not approved. Please contact CREVO support.");
+        } else if (profile.status === "approved" || profile.status === "active") {
+          showMessage("Login successful. Your account is approved.", true);
+        } else {
+          showMessage("Login successful. Your account status is: " + (profile.status || "unknown"), true);
+        }
+
+      } catch (error) {
+        let text = "Login failed. Please check your details and try again.";
+
+        if (error.code === "auth/invalid-credential" ||
+            error.code === "auth/wrong-password" ||
+            error.code === "auth/user-not-found") {
+          text = "Incorrect email or password.";
+        } else if (error.code === "auth/too-many-requests") {
+          text = "Too many attempts. Please try again later.";
+        } else if (error.code === "auth/network-request-failed") {
+          text = "Network error. Please check your internet connection.";
+        } else if (error.message) {
+          text = error.message;
+        }
+
+        showMessage(text);
+      } finally {
+        button.disabled = false;
+        button.textContent = "Login";
+      }
+    });
+  </script>
+</body>
+</html>
