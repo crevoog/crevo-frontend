@@ -8,7 +8,7 @@
   <style>
     *{box-sizing:border-box}
     body{margin:0;font-family:Arial,sans-serif;background:#f5f7fb;color:#172033;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
-    .card{width:100%;max-width:420px;background:#fff;padding:32px;border-radius:18px;box-shadow:0 10px 35px #17203312}
+    .card{width:100%;max-width:440px;background:#fff;padding:30px;border-radius:18px;box-shadow:0 10px 35px #17203312}
     .logo{text-align:center;font-size:34px;font-weight:800;color:#3155d9;letter-spacing:2px}
     .tag{text-align:center;color:#777;font-size:12px;letter-spacing:1px;margin:6px 0 28px}
     h2{text-align:center;margin:0 0 8px}
@@ -17,12 +17,14 @@
     input{width:100%;padding:13px;border:1px solid #dce1eb;border-radius:9px;font-size:15px;outline:none}
     input:focus{border-color:#3155d9}
     .forgot{text-align:right;margin-top:10px}
-    .forgot a{font-size:13px;color:#3155d9;text-decoration:none;font-weight:600}
+    a{color:#3155d9;text-decoration:none;font-weight:600}
+    .forgot a{font-size:13px}
     button{width:100%;padding:14px;border:0;border-radius:9px;background:#3155d9;color:white;font-size:16px;font-weight:700;margin-top:22px;cursor:pointer}
     button:disabled{opacity:.6;cursor:not-allowed}
-    #message{margin-top:18px;padding:12px;border-radius:8px;font-size:14px;display:none;line-height:1.5;overflow-wrap:anywhere}
-    .links{text-align:center;margin-top:22px;font-size:14px;color:#666}
-    .links a{color:#3155d9;text-decoration:none;font-weight:600}
+    #message{margin-top:18px;padding:12px;border-radius:8px;font-size:14px;display:none;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+    .diagnostic{margin-top:18px;padding:14px;background:#f0f3fa;border-radius:10px;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+    .diagnostic h3{margin:0 0 8px;font-size:14px}
+    .links{text-align:center;margin-top:22px;font-size:14px;color:#666;line-height:2}
   </style>
 </head>
 <body>
@@ -49,10 +51,17 @@
 
     <div id="message" role="status"></div>
 
+    <div class="diagnostic">
+      <h3>CREVO Diagnostic</h3>
+      <div>Firebase Project: <strong id="projectId">Checking...</strong></div>
+      <div>Auth Domain: <strong id="authDomain">Checking...</strong></div>
+      <div>Reset Status: <strong id="resetStatus">Not tested</strong></div>
+      <div>Error Code: <strong id="errorCode">None</strong></div>
+    </div>
+
     <div class="links">
-      Don't have an account?
-      <a href="register.html">Register</a>
-      <br><br>
+      Don't have an account? <a href="register.html">Register</a>
+      <br>
       <a href="index.html">Back to Home</a>
     </div>
   </main>
@@ -73,18 +82,22 @@
     const passwordInput = document.getElementById("password");
     const forgotPassword = document.getElementById("forgotPassword");
 
+    const projectId = document.getElementById("projectId");
+    const authDomain = document.getElementById("authDomain");
+    const resetStatus = document.getElementById("resetStatus");
+    const errorCode = document.getElementById("errorCode");
+
+    projectId.textContent = auth.app.options.projectId || "Unavailable";
+    authDomain.textContent = auth.app.options.authDomain || "Unavailable";
+
+    console.info("[CREVO Diagnostic] Firebase Project:", auth.app.options.projectId);
+    console.info("[CREVO Diagnostic] Firebase Auth Domain:", auth.app.options.authDomain);
+
     function showMessage(text, success = false) {
       message.style.display = "block";
       message.style.background = success ? "#e8f8ee" : "#fff0f0";
       message.style.color = success ? "#176b36" : "#a52222";
       message.textContent = text;
-    }
-
-    function firebaseError(error) {
-      const code = error?.code || "unknown";
-      const detail = error?.message || "No additional error details.";
-
-      return "Firebase Error: " + code + "\n" + detail;
     }
 
     forgotPassword.addEventListener("click", async (event) => {
@@ -99,18 +112,36 @@
       }
 
       forgotPassword.style.pointerEvents = "none";
-      forgotPassword.textContent = "Sending...";
+      forgotPassword.textContent = "Checking...";
+
+      resetStatus.textContent = "Requesting...";
+      errorCode.textContent = "None";
 
       try {
         await sendPasswordResetEmail(auth, email);
 
+        resetStatus.textContent = "Request accepted (delivery not verified)";
+        errorCode.textContent = "None";
+
+        console.info("[CREVO Diagnostic] Password reset request accepted. Email delivery is NOT verified.");
+
         showMessage(
-          "Password reset request completed. Check Inbox, Spam and All Mail. If you still do not receive the email, check Firebase settings.",
+          "Firebase accepted the password reset request. This does not confirm email delivery. Please check Inbox, Spam and All Mail.",
           true
         );
 
       } catch (error) {
-        showMessage(firebaseError(error));
+        const code = error.code || "unknown";
+
+        resetStatus.textContent = "Request failed";
+        errorCode.textContent = code;
+
+        console.error("[CREVO Diagnostic] Reset failed:", code, error.message);
+
+        showMessage(
+          "Password reset failed.\nError Code: " + code +
+          "\nDetails: " + (error.message || "No details available.")
+        );
       } finally {
         forgotPassword.style.pointerEvents = "auto";
         forgotPassword.textContent = "Forgot Password?";
@@ -175,11 +206,16 @@
         }
 
       } catch (error) {
-        if (error.code) {
-          showMessage(firebaseError(error));
-        } else {
-          showMessage(error.message || "Login failed. Please try again.");
-        }
+        const code = error.code || "unknown";
+        errorCode.textContent = code;
+
+        console.error("[CREVO Diagnostic] Login error:", code, error.message);
+
+        showMessage(
+          error.code
+            ? "Login failed.\nError Code: " + code + "\nDetails: " + error.message
+            : error.message
+        );
       } finally {
         button.disabled = false;
         button.textContent = "Login";
