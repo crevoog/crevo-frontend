@@ -87,11 +87,10 @@
     const resetStatus = document.getElementById("resetStatus");
     const errorCode = document.getElementById("errorCode");
 
+    const ADMIN_EMAIL = "crevoconnect@gmail.com";
+
     projectId.textContent = auth.app.options.projectId || "Unavailable";
     authDomain.textContent = auth.app.options.authDomain || "Unavailable";
-
-    console.info("[CREVO Diagnostic] Firebase Project:", auth.app.options.projectId);
-    console.info("[CREVO Diagnostic] Firebase Auth Domain:", auth.app.options.authDomain);
 
     function showMessage(text, success = false) {
       message.style.display = "block";
@@ -103,7 +102,7 @@
     forgotPassword.addEventListener("click", async (event) => {
       event.preventDefault();
 
-      const email = emailInput.value.trim();
+      const email = emailInput.value.trim().toLowerCase();
 
       if (!email) {
         showMessage("Please enter your registered email address first.");
@@ -112,36 +111,67 @@
       }
 
       forgotPassword.style.pointerEvents = "none";
-      forgotPassword.textContent = "Checking...";
+      forgotPassword.textContent = "Sending...";
 
       resetStatus.textContent = "Requesting...";
       errorCode.textContent = "None";
 
       try {
-        await sendPasswordResetEmail(auth, email);
+        if (email === ADMIN_EMAIL) {
+          const response = await fetch(
+            `${CREVO_API_URL}/api/auth/admin-password-reset`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({ email })
+            }
+          );
 
-        resetStatus.textContent = "Request accepted (delivery not verified)";
-        errorCode.textContent = "None";
+          const result = await response.json().catch(() => ({}));
 
-        console.info("[CREVO Diagnostic] Password reset request accepted. Email delivery is NOT verified.");
+          if (!response.ok) {
+            throw new Error(
+              result.message ||
+              result.error ||
+              "Admin password reset request failed. HTTP " + response.status
+            );
+          }
 
-        showMessage(
-          "Firebase accepted the password reset request. This does not confirm email delivery. Please check Inbox, Spam and All Mail.",
-          true
-        );
+          resetStatus.textContent = "SMTP request accepted";
+          errorCode.textContent = "None";
+
+          showMessage(
+            "Admin password reset email request was accepted by the mail server. Please check Inbox, Spam and All Mail.",
+            true
+          );
+
+        } else {
+          await sendPasswordResetEmail(auth, email);
+
+          resetStatus.textContent = "Firebase request accepted";
+          errorCode.textContent = "None";
+
+          showMessage(
+            "Password reset request was accepted by Firebase. Please check Inbox, Spam and All Mail.",
+            true
+          );
+        }
 
       } catch (error) {
-        const code = error.code || "unknown";
-
         resetStatus.textContent = "Request failed";
+
+        const code = error.code || "request_failed";
         errorCode.textContent = code;
 
         console.error("[CREVO Diagnostic] Reset failed:", code, error.message);
 
         showMessage(
-          "Password reset failed.\nError Code: " + code +
-          "\nDetails: " + (error.message || "No details available.")
+          "Password reset failed.\nDetails: " +
+          (error.message || "No details available.")
         );
+
       } finally {
         forgotPassword.style.pointerEvents = "auto";
         forgotPassword.textContent = "Forgot Password?";
@@ -168,8 +198,11 @@
         const user = credential.user;
         const token = await user.getIdToken(true);
 
-        if (user.email?.toLowerCase() === "crevoconnect@gmail.com") {
-          showMessage("Admin login successful. Admin Panel setup is the next step.", true);
+        if (user.email?.toLowerCase() === ADMIN_EMAIL) {
+          showMessage(
+            "Admin login successful. Admin Panel setup is the next step.",
+            true
+          );
           return;
         }
 
@@ -182,27 +215,43 @@
 
         if (response.status === 404) {
           await signOut(auth);
-          throw new Error("Your profile was not found. Please contact CREVO support.");
+          throw new Error(
+            "Your profile was not found. Please contact CREVO support."
+          );
         }
 
         if (!response.ok) {
-          throw new Error("Unable to load your profile. HTTP " + response.status);
+          throw new Error(
+            "Unable to load your profile. HTTP " + response.status
+          );
         }
 
         const result = await response.json();
         const profile = result.profile || result;
 
         if (profile.status === "pending") {
-          showMessage("Your registration is pending Admin approval.", true);
+          showMessage(
+            "Your registration is pending Admin approval.",
+            true
+          );
         } else if (profile.status === "rejected") {
-          showMessage("Your registration was not approved. Please contact CREVO support.");
+          showMessage(
+            "Your registration was not approved. Please contact CREVO support."
+          );
         } else if (
           profile.status === "approved" ||
           profile.status === "active"
         ) {
-          showMessage("Login successful. Your account is approved.", true);
+          showMessage(
+            "Login successful. Your account is approved.",
+            true
+          );
         } else {
-          showMessage("Login successful. Account status: " + (profile.status || "unknown"), true);
+          showMessage(
+            "Login successful. Account status: " +
+            (profile.status || "unknown"),
+            true
+          );
         }
 
       } catch (error) {
@@ -216,6 +265,7 @@
             ? "Login failed.\nError Code: " + code + "\nDetails: " + error.message
             : error.message
         );
+
       } finally {
         button.disabled = false;
         button.textContent = "Login";
